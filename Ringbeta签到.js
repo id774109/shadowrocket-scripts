@@ -105,6 +105,9 @@ if (typeof $request !== "undefined" && $request && $request.url) {
               const j = JSON.parse(data);
               msg = j.msg || j.message || JSON.stringify(j.data || j);
             } catch (e) {}
+            if (/log in|login|unauthorized/i.test(String(msg))) {
+              msg = "登录过期了，开着小火箭打开 Ringbeta 积分页刷新一下，再等下一次签到";
+            }
             // 签完再查一次积分历史，弹窗里带上最新积分（查不到也不影响签到结果）
             const historyUrl = /\/points\/history/i.test(req.url)
               ? req.url
