@@ -1,11 +1,11 @@
 #!name=PingMe签到
-#!desc=获取PingMe签到参数和每日签到&任务，每天08:30和20:30自动签到（Loon版）
+#!desc=获取PingMe签到参数和每日签到&任务，每天08:05和20:05自动签到（Loon版）
 #!author=ZenMoFiShi / fmz200
 #!homepage=https://github.com/fmz200/wool_scripts
 
 [Script]
 http-request ^https:\/\/api\.pingmeapp\.net\/app\/queryBalanceAndBonus script-path=https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/cookie/get_cookie.js, timeout=60, tag=PingMe获取签到参数, enable=true
-cron "30 8,20 * * *" script-path=https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/PingMe/PingMeSignin.js, tag=PingMe签到, timeout=300, enable=true
+cron "5 8,20 * * *" script-path=https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/PingMe/PingMeSignin.js, tag=PingMe签到, timeout=300, enable=true
 
 [MITM]
 hostname = api.pingmeapp.net
