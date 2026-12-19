@@ -1,6 +1,6 @@
-// Ringbeta 每日签到脚本（Shadowrocket / 小火箭）
+// Ringbeta 每日签到脚本（Shadowrocket / Loon）
 // 原理：打开 Ringbeta 积分页手动签到一次时，抓下签到请求和登录参数存本地；
-// 之后每天定时用最新登录参数重放这个签到请求。登录参数只存在你的小火箭里，不外传。
+// 之后每天定时用最新登录参数重放这个签到请求。登录参数只存在你的代理软件里，不外传。
 
 const KEY_REQ = "ringbeta_checkin_req_v1";
 const KEY_AUTH = "ringbeta_auth_headers_v1";
@@ -56,7 +56,7 @@ if (typeof $request !== "undefined" && $request && $request.url) {
   // 定时签到模式
   const raw = storeRead(KEY_REQ);
   if (!raw) {
-    notify("Ringbeta签到", "还没抓到签到请求", "先开着小火箭打开 Ringbeta 积分页，手动点一次 Check-in Now");
+    notify("Ringbeta签到", "还没抓到签到请求", "先开着代理打开 Ringbeta 积分页，手动点一次 Check-in Now");
     $done();
   } else {
     const req = JSON.parse(raw);
@@ -106,7 +106,7 @@ if (typeof $request !== "undefined" && $request && $request.url) {
               msg = j.msg || j.message || JSON.stringify(j.data || j);
             } catch (e) {}
             if (/log in|login|unauthorized/i.test(String(msg))) {
-              msg = "登录过期了，开着小火箭打开 Ringbeta 积分页刷新一下，再等下一次签到";
+              msg = "登录过期了，开着代理打开 Ringbeta 积分页刷新一下，再等下一次签到";
             }
             // 签完再查一次积分历史，弹窗里带上最新积分（查不到也不影响签到结果）
             const historyUrl = /\/points\/history/i.test(req.url)
