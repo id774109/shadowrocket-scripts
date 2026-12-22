@@ -1,4 +1,5 @@
 // Ringbeta 每日签到脚本（Shadowrocket / Loon）
+// 2026-12-22: 最新积分写进弹窗正文；积分查询失败时不再静默省略，会在正文里说明。
 // 原理：打开 Ringbeta 积分页手动签到一次时，抓下签到请求和登录参数存本地；
 // 之后每天定时用最新登录参数重放这个签到请求。登录参数只存在你的代理软件里，不外传。
 
@@ -101,8 +102,10 @@ if (typeof $request !== "undefined" && $request && $request.url) {
             $done();
           } else {
             let msg = data || "";
+            let checkinData = null;
             try {
               const j = JSON.parse(data);
+              checkinData = j;
               msg = j.msg || j.message || JSON.stringify(j.data || j);
             } catch (e) {}
             if (/log in|login|unauthorized/i.test(String(msg))) {
@@ -113,42 +116,85 @@ if (typeof $request !== "undefined" && $request && $request.url) {
               ? req.url
               : url.replace(/\/checkin(\?.*)?$/i, "/points/history");
             const pickNum = (obj, names, depth) => {
-              // 只看顶层和 data/user/profile 这类汇总对象，不进历史记录数组，避免把单次 +40 当成总积分
-              if (!obj || typeof obj !== "object" || Array.isArray(obj) || depth > 1) return null;
+              // 只看汇总对象，不进历史记录数组，避免把单次奖励当成总积分
+              if (!obj || typeof obj !== "object" || Array.isArray(obj) || depth > 3) return null;
               for (const k of Object.keys(obj)) {
                 const lk = k.toLowerCase();
                 if (names.indexOf(lk) >= 0 && (typeof obj[k] === "number" || /^\d+$/.test(String(obj[k])))) return obj[k];
               }
               for (const k of Object.keys(obj)) {
-                if (["data", "user", "profile", "account"].indexOf(k.toLowerCase()) < 0) continue;
+                if (["data", "user", "profile", "account", "summary", "points"].indexOf(k.toLowerCase()) < 0) continue;
                 const v = pickNum(obj[k], names, depth + 1);
                 if (v !== null) return v;
               }
               return null;
             };
-            const finish = (extra) => {
-              notify(
-                "Ringbeta签到",
-                extra || "",
-                String(msg).slice(0, 200)
-              );
+            const extractBalance = (j) => {
+              if (!j || typeof j !== "object") return null;
+              const names = ["balance", "total_points", "points_balance", "current_points", "available_points"];
+              const v = pickNum(j, names, 0);
+              if (v !== null) return v;
+              if (j.data && typeof j.data.points === "number") return j.data.points;
+              if (typeof j.points === "number") return j.points;
+              return null;
+            };
+            const finish = (bal, lastStatus) => {
+              // 最新积分写进正文，不放副标题，避免通知中心折叠时看不到
+              let body = String(msg).slice(0, 200);
+              if (bal !== null && bal !== undefined) {
+                body += "，最新积分 " + bal;
+              } else {
+                body += "（最新积分没查到" + (lastStatus ? "，查询状态 " + lastStatus : "") + "）";
+              }
+              notify("Ringbeta签到", "", body);
               $done();
             };
+            const balFromCheckin = extractBalance(checkinData);
+            if (balFromCheckin !== null) {
+              finish(balFromCheckin);
+              return;
+            }
+            const infoUrl = url.replace(/\/checkin(\?.*)?$/i, "/points/info");
             const isHistory = /\/points\/history/i.test(req.url);
-            const queryOpts = isHistory
-              ? { url: historyUrl, headers: headers, body: req.body || "" }
-              : { url: historyUrl, headers: Object.assign({}, headers, { "Content-Type": "application/json" }), body: "{}" };
-            client.post(queryOpts, (e2, r2, d2) => {
-              let extra = "";
-              try {
-                const j2 = JSON.parse(d2);
-                const bal = j2.data && j2.data.summary && j2.data.summary.points
-                  ? j2.data.summary.points.balance
-                  : null;
-                if (bal !== null && bal !== undefined) extra = "最新积分 " + bal;
-              } catch (e) {}
-              finish(extra);
+            const queries = [];
+            if (isHistory) queries.push({ method: "post", url: historyUrl, body: req.body || "" });
+            queries.push({ method: "post", url: historyUrl, body: "{}" });
+            queries.push({ method: "get", url: historyUrl, body: "" });
+            queries.push({ method: "get", url: infoUrl, body: "" });
+            queries.push({ method: "post", url: infoUrl, body: "{}" });
+            const seen = {};
+            const uniqQueries = queries.filter((q) => {
+              const k = q.method + " " + q.url + " " + q.body;
+              if (seen[k]) return false;
+              seen[k] = true;
+              return true;
             });
+            let qi = 0;
+            let lastStatus = 0;
+            const tryQuery = () => {
+              if (qi >= uniqQueries.length) {
+                finish(null, lastStatus);
+                return;
+              }
+              const q = uniqQueries[qi++];
+              const opts = {
+                url: q.url,
+                headers: Object.assign({}, headers, { "Content-Type": "application/json" }),
+              };
+              if (q.method === "post") opts.body = q.body;
+              const cb = (e2, r2, d2) => {
+                lastStatus = r2 ? r2.status : e2 ? "请求失败" : 0;
+                let bal = null;
+                try {
+                  bal = extractBalance(JSON.parse(d2));
+                } catch (e) {}
+                if (bal !== null) finish(bal);
+                else tryQuery();
+              };
+              if (q.method === "get" && client.get) client.get(opts, cb);
+              else client.post(opts, cb);
+            };
+            tryQuery();
           }
         });
       };
