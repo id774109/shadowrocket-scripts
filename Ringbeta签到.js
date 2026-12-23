@@ -1,10 +1,11 @@
 // Ringbeta 每日签到脚本（Shadowrocket / Loon）
-// 2026-12-22: 最新积分写进弹窗正文；积分查询失败时不再静默省略，会在正文里说明。
+// 2026-12-23: 打开积分页时顺带抓下积分查询请求，签到后原样重放查最新积分。
 // 原理：打开 Ringbeta 积分页手动签到一次时，抓下签到请求和登录参数存本地；
 // 之后每天定时用最新登录参数重放这个签到请求。登录参数只存在你的代理软件里，不外传。
 
 const KEY_REQ = "ringbeta_checkin_req_v1";
 const KEY_AUTH = "ringbeta_auth_headers_v1";
+const KEY_POINTS_REQ = "ringbeta_points_req_v1";
 
 function notify(title, sub, body) {
   if (typeof $notification !== "undefined") $notification.post(title, sub || "", body || "");
@@ -47,6 +48,14 @@ if (typeof $request !== "undefined" && $request && $request.url) {
     storeWrite(JSON.stringify(saved), KEY_REQ);
     if (!old || JSON.parse(old).url !== url) {
       notify("Ringbeta签到", "签到请求抓取成功", url);
+    }
+  } else if (/points/i.test(url) && !/\.js(\?|$)|\.css(\?|$)/i.test(url)) {
+    // 积分查询请求：打开积分页时页面自己发的，抓下来签到后原样重放
+    const savedP = { url: url, method: method, headers: $request.headers || {}, body: $request.body || "" };
+    const oldP = storeRead(KEY_POINTS_REQ);
+    storeWrite(JSON.stringify(savedP), KEY_POINTS_REQ);
+    if (!oldP || JSON.parse(oldP).url !== url) {
+      notify("Ringbeta签到", "积分查询请求抓取成功", url);
     }
   } else if (method === "POST" && /api\.ringbeta\.com/i.test(url)) {
     // 不是预想的签到接口名时，把路径报出来方便排查（只报路径，不报参数）
@@ -134,6 +143,8 @@ if (typeof $request !== "undefined" && $request && $request.url) {
               const names = ["balance", "total_points", "points_balance", "current_points", "available_points"];
               const v = pickNum(j, names, 0);
               if (v !== null) return v;
+              if (j.data && j.data.summary && typeof j.data.summary.points === "number") return j.data.summary.points;
+              if (j.data && j.data.user && typeof j.data.user.points === "number") return j.data.user.points;
               if (j.data && typeof j.data.points === "number") return j.data.points;
               if (typeof j.points === "number") return j.points;
               return null;
@@ -157,6 +168,13 @@ if (typeof $request !== "undefined" && $request && $request.url) {
             const infoUrl = url.replace(/\/checkin(\?.*)?$/i, "/points/info");
             const isHistory = /\/points\/history/i.test(req.url);
             const queries = [];
+            const pointsRaw = storeRead(KEY_POINTS_REQ);
+            if (pointsRaw) {
+              const pr = JSON.parse(pointsRaw);
+              queries.push({ method: (pr.method || "GET").toLowerCase(), url: pr.url, body: pr.body || "", headers: pr.headers || {} });
+            }
+            queries.push({ method: "get", url: "https://api.ringbeta.com/api/v1/user/points", body: "" });
+            queries.push({ method: "get", url: "https://ringbeta.com/action/user/points", body: "" });
             if (isHistory) queries.push({ method: "post", url: historyUrl, body: req.body || "" });
             queries.push({ method: "post", url: historyUrl, body: "{}" });
             queries.push({ method: "get", url: historyUrl, body: "" });
@@ -179,8 +197,10 @@ if (typeof $request !== "undefined" && $request && $request.url) {
               const q = uniqQueries[qi++];
               const opts = {
                 url: q.url,
-                headers: Object.assign({}, headers, { "Content-Type": "application/json" }),
+                headers: Object.assign({}, headers, q.headers || {}, { "Content-Type": "application/json" }),
               };
+              delete opts.headers["Content-Length"];
+              delete opts.headers["content-length"];
               if (q.method === "post") opts.body = q.body;
               const cb = (e2, r2, d2) => {
                 lastStatus = r2 ? r2.status : e2 ? "请求失败" : 0;
