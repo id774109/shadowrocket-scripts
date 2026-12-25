@@ -119,6 +119,17 @@ if (typeof $request !== "undefined" && $request && $request.url) {
             } catch (e) {}
             if (/log in|login|unauthorized/i.test(String(msg))) {
               msg = "登录过期了，开着代理打开 Ringbeta 积分页刷新一下，再等下一次签到";
+            } else {
+              // 服务器返回的英文提示翻成中文再弹窗
+              const m = String(msg);
+              const ok = m.match(/check-?in successful[^0-9]*(\d+)\s*consecutive day\(s\)[^0-9]*earned\s*(\d+)\s*points/i);
+              if (ok) {
+                msg = "签到成功，连续 " + ok[1] + " 天，获得 " + ok[2] + " 积分";
+              } else if (/already.*check-?in|checked in today/i.test(m)) {
+                msg = "今日已签到";
+              } else if (/check-?in successful/i.test(m)) {
+                msg = "签到成功";
+              }
             }
             // 签完再查一次积分历史，弹窗里带上最新积分（查不到也不影响签到结果）
             const historyUrl = /\/points\/history/i.test(req.url)
