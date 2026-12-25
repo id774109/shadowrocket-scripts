@@ -1,4 +1,5 @@
 // Ringbeta 每日签到脚本（Shadowrocket / Loon）
+// 2026-12-25: 签到返回 401/403 时直接中文提示登录过期，不再去查积分拼一句查不到。
 // 2026-12-23: 打开积分页时顺带抓下积分查询请求，签到后原样重放查最新积分。
 // 原理：打开 Ringbeta 积分页手动签到一次时，抓下签到请求和登录参数存本地；
 // 之后每天定时用最新登录参数重放这个签到请求。登录参数只存在你的代理软件里，不外传。
@@ -108,6 +109,10 @@ if (typeof $request !== "undefined" && $request && $request.url) {
           }
           if (error) {
             notify("Ringbeta签到", "请求失败", String(error));
+            $done();
+          } else if (status === 401 || status === 403) {
+            // 登录参数过期：直接说清怎么补，不再查积分（查了也是 401，只会多拼一句查不到）
+            notify("Ringbeta签到", "", "登录过期了，今天还没签上。开着代理打开 Ringbeta 积分页刷新一下，再手动运行一次签到脚本补上");
             $done();
           } else {
             let msg = data || "";
